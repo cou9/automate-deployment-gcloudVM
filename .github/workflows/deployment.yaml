@@ -1,0 +1,45 @@
+name: Deploy Nginx via OIDC
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Authenticate to GCP
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Setup gcloud
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Set GCP Project
+        run: gcloud config set project developement-env-487110
+
+      - name: Copy HTML to VM
+        run: |
+          gcloud compute scp index.html automate-deployment:/tmp/index.html \
+            --zone asia-south1-c --quiet
+
+      - name: Deploy to Nginx
+        run: |
+          gcloud compute ssh automate-deployment \
+            --zone asia-south1-c \
+            --quiet \
+            --command="
+              sudo mv /tmp/index.html /var/www/html/index.html
+              sudo systemctl restart nginx
+            "
